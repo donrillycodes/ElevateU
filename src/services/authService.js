@@ -5,7 +5,12 @@ import { auth } from './firebaseClient';
 export const signup = async (email, password, additionalData) => {
   const userCredential = await createUserWithEmailAndPassword(auth, email, password);
   const user = userCredential.user;
-  await createProfile(user.uid, { email, ...additionalData });
+  try {
+    await createProfile(user.uid, { email, ...additionalData });
+  } catch {
+    await signOut(auth);
+    throw new Error('Your account was created. Sign in to finish setting up your profile.');
+  }
   return user;
 };
 

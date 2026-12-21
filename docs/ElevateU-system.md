@@ -1,0 +1,100 @@
+# How ElevateU turns a match into a conversation
+
+A mentee can discover a mentor before the mentor agrees to talk. Those are two different permissions. Start with that distinction and the rest of the design follows.
+
+## 1. Predict what will happen
+
+In the new project folder, run this offline example with Node 22.11 or later.
+
+```sh
+npm run lesson
+npm run lesson -- "I want to learn Figma"
+npm test
+```
+
+The example uses fictional mentors and the same transaction callbacks as the app. It simulates the database in memory. Before looking at the output, predict what the app should do if Ben sends two messages at once and Ada opens the chat as the second arrives.
+
+## 2. Follow a single pair
+
+Ben is a mentee. Ada is a mentor. For this example their user IDs are `ben` and `ada`. In the app Firebase Authentication supplies the actual IDs.
+
+| Path | What belongs there | Who should read it |
+| --- | --- | --- |
+| `users/ada` | Account information including contact details | Ada |
+| `mentorDirectoryV2/ada` | Name, title, field, skills, bio and avatar URL | Signed-in members |
+| `mentorshipsV2/ben:ada` | Request, decision, names at request time, preview and unread counts | Ben and Ada |
+| `mentorshipsV2/ben:ada/messages/{id}` | Sender ID, text and server timestamp | Ben and Ada after acceptance |
+
+The directory is a separate document. Hiding an email in a React component would still leave that email in the data downloaded to the phone. The profile write updates both documents together, and the directory only receives selected fields.
+
+The request ID is the room ID. Each role has a fixed place in that ID. The directory card, profile screen, mentor inbox and Chats tab all lead to the same record. A repeated tap targets the existing record, and the rules reject a second creation. Only the invited mentor can move a pending request to accepted or declined. A repeat of the same decision returns the existing result. An accepted room starts empty. Nobody sends a greeting on your behalf.
+
+For now a decline closes that pair permanently. A future request-again feature should define consent, a waiting period and how to stop repeated requests. The app treats mentor as a self-selected role, not a verified professional credential.
+
+## 3. Watch a send from the button to the database
+
+1. In `src/views/shared/ChatRoomScreen.js`, find `send`. The screen guards against double taps and holds the draft while saving.
+2. In `src/services/mentorshipService.js`, find `sendMessage`. It gets the signed-in UID and allocates a message ID once, before the transaction starts.
+3. In `src/lib/transactions.js`, read `sendIn`. The transaction reads the latest pair and prepares a message plus a parent update. A failure leaves both unchanged.
+4. In `src/lib/mentorship.js`, find `sendFields`. One timestamp and one trimmed string supply the message and preview. Only the recipient's unread counter increases.
+5. In `firestore.rules`, compare `validPreview` with `matchesPreview`. Each checks the other document after the proposed write. The database can reject an incomplete or inconsistent send, even when a different client submits it.
+6. The room listens for messages newest first. An inverted list puts the newest at the bottom. The first window holds 40 messages. Loading older messages expands that window, which costs more reads than cursor pagination but avoids a gap as new messages arrive.
+
+### Why a transaction here?
+
+Imagine two sends reading zero unread messages. If each writes one, the final count would be one. With a transaction, the second operation retries against the first result and writes two. The callback can run more than once. Put actions such as navigation and notifications outside it.
+
+A receipt clears only the viewer's counter when the current latest message is visible in a focused, active chat. A stale receipt leaves the count untouched until the latest message is visible. The count can therefore temporarily include an earlier message. “Read” means the app displayed the latest message. “Sent” means Firestore committed it. Neither indicates whether the recipient understood it. There is no presence service or device-delivery acknowledgement.
+
+## 4. Separate matching from permission
+
+The **Try goal matching** button ranks the directory on the device. In `src/lib/matching.js`, an exact skill phrase adds six points, each matching skill word adds three, each field or title word adds two and each bio word adds one. These are adjustable choices. A score of 21 does not mean a 21% chance of success. The visible reason shows which words contributed.
+
+Try “React Native” and then “build my first iPhone app”. A mobile mentor may fit both goals, even when the second has no exact keyword in the profile. That is where semantic matching could help.
+
+A useful experiment would compare the top three results for 20 fictional goals against rankings chosen by a mentor and mentee. Include vague goals and cases where no one fits. Compare how often at least one suitable person appears, how often the system suggests an unsuitable person and how often the explanation is supported by the profile. Keep the simple version if it works just as well.
+
+For a future AI version, ask permission before processing the goal externally. Use only the goal and selected professional fields. Keep contact details, private chats, demographics and account IDs out of prompts. Filter eligibility and availability in application code, use semantic similarity to rank candidates, and show evidence from their actual profiles. Keep provider credentials on a server. A recommendation never creates a request, approves it or unlocks messages.
+
+## 5. Check the real rules safely
+
+The live default Firestore database is temporarily closed to all client reads and writes. The deployed policy is recorded in `firestore.lockdown.rules`. The proposed replacement is `firestore.rules`. They are separate files. Running the checks below does not deploy either one.
+
+This Mac has Firebase CLI in the Node 22.11.0 installation. The first emulator run needs network access to fetch its binary and permission to open localhost ports. Use the project folder in each terminal. The installed dependencies are already in this copy.
+
+```sh
+nvm use 22.11.0
+npm run test:rules
+```
+
+This starts a disposable Firestore emulator and checks signed-out, third-party, mentor and mentee access. The test refuses to run without its expected localhost address. A successful offline lesson or Expo bundle alone cannot validate these rules.
+
+For hands-on testing, start the two emulators in one terminal.
+
+```sh
+nvm use 22.11.0
+npm run emulators
+```
+
+In another terminal, start Expo for a compatible iOS Simulator or Android emulator.
+
+```sh
+npx expo start
+```
+
+Use test accounts only. Create a mentor and save skills, then create a mentee. Request mentorship, sign back in as the mentor, accept and exchange messages. Check that both users see one room, the preview updates, the unread badge clears when the newest message is visible and an unrelated account cannot see the conversation. Try declining a different request.
+
+Development defaults to `demo-elevateu` on loopback, with Android emulator host mapping. Photos are disabled locally. Physical phones require separate networking setup. Release builds intentionally require explicit live Firebase configuration. The ignored older firebase.js is unused.
+
+## Before any production rollout
+
+- Keep the temporary block until the emulator suite and two-account device checks pass. Review the proposed rules separately before publishing. Avoid a blanket Firebase deploy.
+- Records from the publicly writable period need review. Confirm profile ownership and role, inspect the new collection names for unexpected pre-existing records, and have mentors review what they will list. Preserve a backup before any migration.
+- Legacy chats and requests remain untouched and inaccessible under the proposed policy. Reconcile duplicate rooms and confirm participant identities and consent before importing any history. No automated import has run.
+- Check Storage permissions and availability independently before enabling uploads. Firebase Authentication and privileged server access are separate from Firestore client rules.
+
+### Questions to try
+
+1. What breaks if the app uses Ada's user ID as the room ID for every mentee?
+2. What should happen if a transaction commits but the phone loses the response before the user sees it?
+3. Which test would you add before letting a mentee request the same mentor a second time?

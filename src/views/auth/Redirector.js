@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Alert, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { auth } from '../../services/firebaseClient';
 import { checkRole } from '../../services/userService';
@@ -24,7 +24,7 @@ export default function Redirector() {
                     navigation.replace('CompleteProfile', { email: user.email, resume: true });
                 }
             } catch (err) {
-                console.error('Redirect error:', err);
+                Alert.alert('Profile unavailable', 'Check your connection and access to the database.');
                 navigation.replace('Login');
             }
         });

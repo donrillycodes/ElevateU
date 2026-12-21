@@ -3,7 +3,8 @@ import {
   serverTimestamp, setDoc, where,
 } from 'firebase/firestore';
 import { auth, db } from './firebaseClient';
-import { decisionFor, pairId, readFields, sendFields } from '../lib/mentorship';
+import { pairId } from '../lib/mentorship';
+import { decideIn, sendIn, readIn } from '../lib/transactions';
 import { getUser } from './userService';
 
 function currentUid() {
@@ -19,6 +20,7 @@ export function watchDirectory(next, fail) {
   return onSnapshot(collection(db, 'mentorDirectoryV2'), snap => {
     next(snap.docs.map(row).map(m => ({
       ...m, skills: m.skills.filter(skill => typeof skill === 'string'),
+      avatarUrl: m.avatarUrl.startsWith('https://') ? m.avatarUrl : '',
     })));
   }, fail);
 }
@@ -43,11 +45,7 @@ export async function requestMentor(mentor) {
 
 export async function decide(id, status) {
   const uid = currentUid();
-  return runTransaction(db, async tx => {
-    const pair = (await tx.get(ref(id))).data();
-    if (decisionFor(pair, uid, status)) tx.update(ref(id), { status, decidedAt: serverTimestamp() });
-    return { ...pair, status, id };
-  });
+  return runTransaction(db, tx => decideIn(tx, ref(id), uid, status, serverTimestamp()));
 }
 
 export function watchPair(id, next, fail) {
@@ -66,19 +64,10 @@ export function sendMessage(id, text) {
   const parent = ref(id);
   // Allocate once, outside the callback. Firestore can retry a contended transaction.
   const message = doc(collection(parent, 'messages'));
-  return runTransaction(db, async tx => {
-    const pair = (await tx.get(parent)).data();
-    const fields = sendFields(pair, uid, text, message.id, serverTimestamp());
-    tx.set(message, fields.message);
-    tx.update(parent, fields.preview);
-  });
+  return runTransaction(db, tx => sendIn(tx, parent, message, uid, text, serverTimestamp()));
 }
 
 export function markRead(id, visibleId) {
   const uid = currentUid();
-  return runTransaction(db, async tx => {
-    const pair = (await tx.get(ref(id))).data();
-    const patch = readFields(pair, uid, visibleId);
-    if (patch) tx.update(ref(id), patch);
-  });
+  return runTransaction(db, tx => readIn(tx, ref(id), uid, visibleId));
 }

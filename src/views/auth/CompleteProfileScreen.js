@@ -41,7 +41,7 @@ export default function CompleteProfileScreen({ navigation, route }) {
         if (busy) return;
         if (!name.trim() || name.trim().length > 100) throw new Error('Enter a name up to 100 characters.');
         setBusy(true);
-        if (resume || auth.currentUser?.email === email.trim().toLowerCase()) {
+        if (resume) {
           await createProfile(auth.currentUser.uid, { name: name.trim(), email, role, field });
         } else {
           await handleSignup(name.trim(), email, password, role, field);

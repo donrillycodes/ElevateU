@@ -13,7 +13,7 @@ export function rankMentors(mentors, goal) {
     const matches = value => terms.filter(term => words(value).split(' ').includes(term));
     const exact = skills.filter(skill => phrase.includes(' ' + skill + ' '));
     const keywords = matches(skills.join(' '));
-    const specialty = matches(mentor.field + ' ' + (mentor.title || ''));
+    const specialty = matches((mentor.field || '') + ' ' + (mentor.title || ''));
     const bio = matches(mentor.bio);
     const score = exact.length * 6 + keywords.length * 3 + specialty.length * 2 + bio.length;
     const reason = exact.length || keywords.length

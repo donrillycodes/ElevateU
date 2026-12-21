@@ -48,7 +48,7 @@ export default function ChatRoomScreen({ navigation, route }) {
     }, unavailable);
   }, [id, uid]);
 
-  const ready = !!uid && !!id && pair?.id === id && !failure;
+  const ready = !!uid && !!id && pair?.id === id && [pair.mentorId, pair.menteeId].includes(uid) && !failure;
   useEffect(() => {
     if (!ready) return;
     return watchMessages(id, count, (rows, hasMore) => {
