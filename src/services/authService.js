@@ -1,11 +1,11 @@
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from 'firebase/auth';
-import { doc, setDoc } from 'firebase/firestore';
-import { auth, db } from './firebase';
+import { createProfile } from './userService';
+import { auth } from './firebaseClient';
 
 export const signup = async (email, password, additionalData) => {
   const userCredential = await createUserWithEmailAndPassword(auth, email, password);
   const user = userCredential.user;
-  await setDoc(doc(db, 'users', user.uid), { email, ...additionalData });
+  await createProfile(user.uid, { email, ...additionalData });
   return user;
 };
 
