@@ -10,6 +10,7 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { local } from '../../services/firebaseClient';
 import { handleLogin } from '../../controllers/AuthController';
 
 const CARD_BG = '#F6F7F9';
@@ -48,6 +49,7 @@ export default function LoginScreen({ navigation }) {
         <View style={styles.centerWrap}>
           <View style={styles.card}>
             <Text style={styles.title}>Welcome Back</Text>
+            {local && <Text style={{ marginBottom: 12, color: PRIMARY }}>Local demo · Use test accounts only</Text>}
 
             <Text style={styles.label}>Email address</Text>
             <TextInput

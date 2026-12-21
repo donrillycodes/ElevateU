@@ -1,154 +1,47 @@
-import React, { useEffect, useState } from 'react';
-import { SafeAreaView, View, Text, StyleSheet, Platform, TouchableOpacity, FlatList, Image, StatusBar, } from 'react-native';
-import { listenChats } from '../../controllers/ChatController';
-import { getUser } from '../../services/userService';
-import { auth } from '../../services/firebase';
+import React from 'react';
+import { SafeAreaView, View, Text, StyleSheet, Platform, TouchableOpacity, FlatList, StatusBar } from 'react-native';
+import { useMentorships } from '../../hooks/useMentorships';
+import { auth } from '../../services/firebaseClient';
+import { chatParams } from '../../lib/mentorship';
 
 const PRIMARY = '#1677C8';
 const BORDER = '#98C0DF';
 const PAGE_BG = '#FFFFFF';
 const TEXT = '#0C223A';
 const MUTED = '#6B7280';
+const time = pair => pair.lastTimestamp ?? pair.decidedAt;
 
-export default function ChatListScreen({ navigation }) {
-  const [chats, setChats] = useState([]);
-  const [profiles, setProfiles] = useState({}); // { [uid]: { name, avatarUrl } }
-
-  useEffect(() => {
-    const uid = auth.currentUser?.uid;
-    if (!uid) return;
-
-    const unsubscribe = listenChats(uid, async (chatData) => {
-      const pendingProfiles = {};
-      const enriched = await Promise.all(
-        (chatData || []).map(async (chat) => {
-          const me = uid;
-          const peerId = chat.participants?.find((p) => p !== me);
-
-          // 1) Prefer participantsMeta from chat doc
-          const meta = chat.participantsMeta?.[peerId] || {};
-          let name = meta.displayName;
-          let avatarUrl = meta.avatarUrl;
-
-          // 2) Fallback to cached profile
-          if (!name) {
-            const cached = profiles[peerId];
-            if (cached) {
-              name = cached.name;
-              avatarUrl = cached.avatarUrl;
-            }
-          }
-
-          // 3) Final fallback to userService (fetch once)
-          if (!name) {
-            try {
-              const u = await getUser(peerId);
-              name = u?.displayName || u?.name || 'Unknown';
-              avatarUrl = u?.avatarUrl || '';
-              pendingProfiles[peerId] = { name, avatarUrl };
-            } catch {
-              name = 'Unknown';
-              avatarUrl = '';
-            }
-          }
-
-          // last message + time
-          const lastMessage = chat.lastMessage || '';
-          const updatedAtDate = chat.updatedAt?.toDate
-            ? chat.updatedAt.toDate()
-            : null;
-          const lastTimestamp = updatedAtDate
-            ? formatTime(updatedAtDate)
-            : '';
-
-          // unread (if your backend stores per-user counts)
-          const unread = (chat.unread && chat.unread[me]) || 0;
-
-          return {
-            id: chat.id,
-            peerId,
-            name,
-            avatarUrl,
-            lastMessage,
-            lastTimestamp,
-            unread,
-          };
-        })
-      );
-
-      // Merge any fresh profiles into cache
-      if (Object.keys(pendingProfiles).length) {
-        setProfiles((prev) => ({ ...prev, ...pendingProfiles }));
-      }
-      setChats(enriched);
-    });
-
-    return unsubscribe;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const renderItem = ({ item }) => (
-    <TouchableOpacity
-      style={styles.card}
-      activeOpacity={0.8}
-      onPress={() =>
-        navigation.navigate('ChatRoom', {
-          chatId: item.id,
-          peerId: item.peerId,
-          name: item.name,
-        })
-      }
-    >
-      {item.avatarUrl ? (
-        <Image source={{ uri: item.avatarUrl }} style={styles.avatarImg} />
-      ) : (
-        <View style={[styles.avatar, { backgroundColor: '#D7F7D2' }]} />
-      )}
-      <View style={{ flex: 1 }}>
-        <Text style={styles.name} numberOfLines={1}>
-          {item.name}
-        </Text>
-        {!!item.lastMessage && (
-          <Text style={styles.last} numberOfLines={1}>
-            {item.lastMessage}
-          </Text>
-        )}
-      </View>
-      <View style={styles.rightCol}>
-        <Text style={styles.time}>{item.lastTimestamp}</Text>
-        {item.unread > 0 && (
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>{item.unread}</Text>
-          </View>
-        )}
-      </View>
-    </TouchableOpacity>
-  );
-
+export default function ChatListScreen({ navigation, route }) {
+  const role = route.params.role;
+  const { rows, loading, error } = useMentorships(role);
+  const uid = auth.currentUser?.uid;
+  const chats = uid ? rows.filter(p => p.status === 'accepted')
+    .sort((a, b) => time(b).toMillis() - time(a).toMillis()) : [];
   return (
-    <SafeAreaView
-        style={{
-          flex: 1,
-          backgroundColor: "#fff",
-          paddingTop: Platform.OS === "android" ? StatusBar.currentHeight : 0,
-        }}
-      >
-      <StatusBar barStyle="dark-content" />
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Chats</Text>
-      </View>
-      <FlatList
-        data={chats}
-        keyExtractor={(i) => i.id}
-        renderItem={renderItem}
+    <SafeAreaView style={{ flex: 1, backgroundColor: PAGE_BG,
+      paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 0 }}>
+      <View style={styles.header}><Text style={styles.headerTitle}>Chats</Text></View>
+      <FlatList data={chats} keyExtractor={p => p.id}
         contentContainerStyle={{ padding: 16, paddingBottom: 90 }}
         ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
-        ListEmptyComponent={
-          <View style={{ paddingTop: 40, alignItems: 'center' }}>
-            <Text style={{ color: MUTED }}>No chats yet</Text>
-          </View>
-        }
-        showsVerticalScrollIndicator={false}
+        ListEmptyComponent={<Text style={{ color: MUTED }}>{error || (loading ? 'Loading…' : 'No accepted mentorships yet.')}</Text>}
+        renderItem={({ item }) => {
+          const params = chatParams(item, uid);
+          const unread = item[role + 'Unread'] ?? 0;
+          return (
+            <TouchableOpacity style={styles.card} onPress={() => navigation.navigate('ChatRoom', params)}>
+              <View style={styles.avatar}><Text style={styles.name}>{params.name[0]}</Text></View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.name} numberOfLines={1}>{params.name}</Text>
+                <Text style={styles.last} numberOfLines={1}>{item.lastMessage || 'Start a conversation'}</Text>
+              </View>
+              <View style={styles.rightCol}>
+                <Text style={styles.time}>{formatTime(time(item).toDate())}</Text>
+                {unread > 0 && <View style={styles.badge}><Text style={styles.badgeText}>{unread}</Text></View>}
+              </View>
+            </TouchableOpacity>
+          );
+        }}
       />
     </SafeAreaView>
   );

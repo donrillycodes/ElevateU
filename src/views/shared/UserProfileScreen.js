@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { SafeAreaView, View, Text, StyleSheet, TouchableOpacity, FlatList, Image, Alert, StatusBar, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { fetchProfile } from '../../controllers/ProfileController';
-import { auth } from '../../services/firebase';
+import { auth } from '../../services/firebaseClient';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { resetTo } from '../../services/navigationService';
 

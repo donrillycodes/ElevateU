@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { sendPasswordResetEmail } from 'firebase/auth';
-import { auth } from '../../services/firebase';
+import { auth } from '../../services/firebaseClient';
 import { validateEmail } from '../../lib/validators';
 
 const CARD_BG = '#F6F7F9';

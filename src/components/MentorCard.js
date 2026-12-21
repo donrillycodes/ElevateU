@@ -13,6 +13,7 @@ export default function MentorCard({
   onViewProfile,
   onChat,
   isRequested,
+  requestLabel,
   isMatched,
 }) {
   const fadeAnim = useRef(new Animated.Value(1)).current;
@@ -49,7 +50,7 @@ export default function MentorCard({
 
   useEffect(() => {
   if (isMatched) {
-    Animated.loop(
+    const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(scaleAnim, {
           toValue: 1.1,
@@ -62,7 +63,9 @@ export default function MentorCard({
           useNativeDriver: true,
         }),
         ])
-      ).start();
+      );
+    loop.start();
+    return () => loop.stop();
     }
   }, [isMatched]);
 
@@ -148,7 +151,7 @@ export default function MentorCard({
               <Text
                 style={[styles.btnText, isRequested && styles.btnTextDisabled]}
               >
-                {isRequested ? "Requested" : "Request"}
+                {requestLabel}
               </Text>
             </TouchableOpacity>
           </Animated.View>
