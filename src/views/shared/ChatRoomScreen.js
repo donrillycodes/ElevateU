@@ -72,7 +72,7 @@ export default function ChatRoomScreen({ navigation, route }) {
     setSending(true);
     setNotice('');
     try {
-      await sendMessage(id, input);
+      await sendMessage(pair, input);
       setInput('');
       list.current?.scrollToOffset({ offset: 0, animated: true });
     } catch {

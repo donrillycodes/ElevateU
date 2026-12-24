@@ -97,7 +97,7 @@ service cloud.firestore {
           return m.keys().hasOnly(['senderId','timestamp','text'])
             && m.senderId == request.auth.uid && m.timestamp == request.time
             && m.text is string && m.text.size() <= 2000 && m.text.matches('(?s).*\\S.*')
-            && parent.lastMessageId == mid && parent.lastMessage == m.text
+            && parent.get('lastMessageId', '') == mid && parent.lastMessage == m.text
             && parent.lastSenderId == m.senderId && parent.lastTimestamp == request.time;
         }
         allow read: if signedIn() && active();

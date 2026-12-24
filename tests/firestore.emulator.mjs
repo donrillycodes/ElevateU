@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import { initializeApp, deleteApp } from 'firebase/app';
 import {
   collection, doc, connectFirestoreEmulator, getFirestore, getDocFromServer, getDocsFromServer,
-  query, where, setDoc, serverTimestamp, updateDoc, writeBatch, deleteDoc, runTransaction, terminate,
+  query, where, setDoc, serverTimestamp, updateDoc, writeBatch, deleteDoc, increment, terminate, setLogLevel,
 } from 'firebase/firestore';
-import { listing, sendFields, readFields } from '../src/lib/mentorship.js';
+import { sendIn } from '../src/lib/transactions.js';
+import { listing, readFields, sendFields } from '../src/lib/mentorship.js';
 
 assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:8080', 'Use npm run test:rules');
+// Expected rejections are asserted individually. Let unexpected failures throw.
+setLogLevel('silent');
 const apps = [];
 const salt = 't' + Date.now();
 function client(uid) {
@@ -28,12 +31,16 @@ const pending = { mentorId: a, menteeId: b, mentorName: 'Ada', menteeName: 'Ben'
   message: 'Please mentor me', status: 'pending', requestedAt: serverTimestamp() };
 async function send(db, sender, text, corrupt = false) {
   const msg = doc(messages(db));
-  await runTransaction(db, async tx => {
-    const pair = (await tx.get(ref(db))).data();
-    const fields = sendFields(pair, sender, text, msg.id, serverTimestamp());
-    tx.set(msg, fields.message);
-    tx.update(ref(db), corrupt ? { ...fields.preview, lastMessage: 'wrong' } : fields.preview);
-  });
+  const pair = (await getDocFromServer(ref(db))).data();
+  const batch = writeBatch(db);
+  if (corrupt) {
+    const fields = sendFields(pair, sender, text, msg.id, serverTimestamp(), increment(1));
+    batch.set(msg, fields.message);
+    batch.update(ref(db), { ...fields.preview, lastMessage: 'wrong' });
+  } else {
+    sendIn(batch, pair, ref(db), msg, sender, text, serverTimestamp(), increment(1));
+  }
+  await batch.commit();
 }
 try {
   const setup = writeBatch(mentor);
@@ -72,6 +79,8 @@ try {
   await denied(send(mentee, a, 'impersonation'));
   await denied(send(mentee, b, 'inconsistent', true));
   assert.equal((await getDocsFromServer(messages(mentor))).size, 0);
+  console.log('Privacy, identity, consent and inconsistent-write checks passed.');
+  console.log('Testing valid concurrent sends and read receipts…');
   await Promise.all([send(mentee,b,'hello'), send(mentee,b,'second')]);
   const after = (await getDocFromServer(ref(mentor))).data();
   assert.equal(after.mentorUnread, 2);
@@ -79,6 +88,10 @@ try {
   await denied(updateDoc(ref(mentee), { mentorUnread: 0 }));
   await updateDoc(ref(mentor), readFields(after, a, after.lastMessageId));
   await send(mentor,a,'Welcome!');
+  const reply = (await getDocFromServer(ref(mentee))).data();
+  assert.equal(reply.lastMessage, 'Welcome!');
+  assert.equal(reply.menteeUnread, 1);
+  assert.equal(reply.mentorUnread, 0);
   await denied(deleteDoc(doc(messages(mentee), after.lastMessageId)));
   await denied(getDocsFromServer(collection(mentor,'chats')));
   console.log('Firestore permission and transaction checks passed.');

@@ -74,3 +74,9 @@ test('actual expertise ranks above a passing mention and private fields are igno
 test('irrelevant and empty goals return no invented match', () => {
   for (const goal of ['','I want help', 'oncology']) assert.deepEqual(rankMentors(candidates, goal), []);
 });
+test('the production send path uses a server increment even if its local count is stale', () => {
+  const transform = { add: 1 };
+  const result = sendFields({ ...pair, mentorUnread: 999 }, 'b', 'Hi', 'id', 1, transform);
+  assert.equal(result.preview.mentorUnread, transform);
+  assert.equal(result.preview.menteeUnread, undefined);
+});

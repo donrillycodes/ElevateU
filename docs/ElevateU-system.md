@@ -12,7 +12,7 @@ npm run lesson -- "I want to learn Figma"
 npm test
 ```
 
-The example uses fictional mentors and the same transaction callbacks as the app. It simulates the database in memory. Before looking at the output, predict what the app should do if Ben sends two messages at once and Ada opens the chat as the second arrives.
+The example uses fictional mentors and the same decision and message builders as the app. It simulates the database in memory. Before looking at the output, predict what the app should do if Ben sends two messages at once and Ada opens the chat as the second arrives.
 
 ## 2. Follow a single pair
 
@@ -34,15 +34,15 @@ For now a decline closes that pair permanently. A future request-again feature s
 ## 3. Watch a send from the button to the database
 
 1. In `src/views/shared/ChatRoomScreen.js`, find `send`. The screen guards against double taps and holds the draft while saving.
-2. In `src/services/mentorshipService.js`, find `sendMessage`. It gets the signed-in UID and allocates a message ID once, before the transaction starts.
-3. In `src/lib/transactions.js`, read `sendIn`. The transaction reads the latest pair and prepares a message plus a parent update. A failure leaves both unchanged.
+2. In `src/services/mentorshipService.js`, find `sendMessage`. It gets the signed-in UID and allocates a message ID once, before the batch commits.
+3. In `src/lib/transactions.js`, read `sendIn`. A write batch prepares a message plus its parent update. A failure leaves both unchanged.
 4. In `src/lib/mentorship.js`, find `sendFields`. One timestamp and one trimmed string supply the message and preview. Only the recipient's unread counter increases.
 5. In `firestore.rules`, compare `validPreview` with `matchesPreview`. Each checks the other document after the proposed write. The database can reject an incomplete or inconsistent send, even when a different client submits it.
 6. The room listens for messages newest first. An inverted list puts the newest at the bottom. The first window holds 40 messages. Loading older messages expands that window, which costs more reads than cursor pagination but avoids a gap as new messages arrive.
 
-### Why a transaction here?
+### When do we need a transaction?
 
-Imagine two sends reading zero unread messages. If each writes one, the final count would be one. With a transaction, the second operation retries against the first result and writes two. The callback can run more than once. Put actions such as navigation and notifications outside it.
+Imagine two sends reading zero unread messages. If each writes one, the final count would be one. Each send asks the server to add one to the current value in the same batch as its message. The final count is two. The offline model mimics that result by retrying against the latest count. Decisions and read receipts still need transactions because they depend on what was already there. A transaction callback can run more than once. Put actions such as navigation and notifications outside it.
 
 A receipt clears only the viewer's counter when the current latest message is visible in a focused, active chat. A stale receipt leaves the count untouched until the latest message is visible. The count can therefore temporarily include an earlier message. “Read” means the app displayed the latest message. “Sent” means Firestore committed it. Neither indicates whether the recipient understood it. There is no presence service or device-delivery acknowledgement.
 

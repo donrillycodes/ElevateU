@@ -35,7 +35,10 @@ export function scenario() {
     decide: (status, uid = 'ada') => run(tx => decideIn(tx, parent, uid, status, version + 1)),
     send(uid, text, abort = false) {
       const message = { id: 'message-' + ++sequence };
-      return run(tx => sendIn(tx, parent, message, uid, text, version + 1), abort);
+      return run(async tx => {
+        const pair = (await tx.get(parent)).data();
+        sendIn(tx, pair, parent, message, uid, text, version + 1);
+      }, abort);
     },
     read: (uid, id) => run(tx => readIn(tx, parent, uid, id)),
     state: () => ({ ...data, retries, messages: [...messages.values()] }),

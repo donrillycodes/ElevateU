@@ -25,7 +25,7 @@ export function chatParams(pair, uid) {
   return { chatId: pair.id, name: pair[peer + 'Name'] || 'Chat', peerId: pair[peer + 'Id'] };
 }
 
-export function sendFields(pair, uid, raw, id, now) {
+export function sendFields(pair, uid, raw, id, now, unreadIncrement) {
   if (pair?.status !== 'accepted') throw new Error('Chat is unavailable.');
   const recipient = side(pair, uid) === 'mentor' ? 'menteeUnread' : 'mentorUnread';
   const text = raw.trim();
@@ -33,7 +33,7 @@ export function sendFields(pair, uid, raw, id, now) {
   return {
     message: { text, timestamp: now, senderId: uid },
     preview: { lastMessageId: id, lastMessage: text, lastSenderId: uid,
-      lastTimestamp: now, [recipient]: (pair[recipient] ?? 0) + 1 },
+      lastTimestamp: now, [recipient]: unreadIncrement ?? ((pair[recipient] ?? 0) + 1) },
   };
 }
 

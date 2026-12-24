@@ -1,6 +1,6 @@
 import {
   collection, doc, limit, onSnapshot, orderBy, query, runTransaction,
-  serverTimestamp, setDoc, where,
+  serverTimestamp, setDoc, where, writeBatch, increment,
 } from 'firebase/firestore';
 import { auth, db } from './firebaseClient';
 import { pairId } from '../lib/mentorship';
@@ -59,12 +59,12 @@ export function watchMessages(id, count, next, fail) {
   return onSnapshot(q, snap => next(snap.docs.slice(0, count).map(row), snap.size > count), fail);
 }
 
-export function sendMessage(id, text) {
-  const uid = currentUid();
-  const parent = ref(id);
-  // Allocate once, outside the callback. Firestore can retry a contended transaction.
+export async function sendMessage(pair, text) {
+  const parent = ref(pair.id);
   const message = doc(collection(parent, 'messages'));
-  return runTransaction(db, tx => sendIn(tx, parent, message, uid, text, serverTimestamp()));
+  const batch = writeBatch(db);
+  sendIn(batch, pair, parent, message, currentUid(), text, serverTimestamp(), increment(1));
+  await batch.commit();
 }
 
 export function markRead(id, visibleId) {
