@@ -4,6 +4,8 @@
   "main": "index.js",
   "scripts": {
     "start": "expo start",
+    "live": "EXPO_PUBLIC_FIREBASE_TARGET=live expo start --clear",
+    "demo:ios": "firebase emulators:exec --only auth,firestore --project demo-elevateu \"EXPO_PUBLIC_FIREBASE_TARGET=demo expo start --clear --ios\"",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",

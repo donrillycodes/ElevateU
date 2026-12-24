@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pairId, decisionFor, chatParams, readFields, sendFields, listing } from '../src/lib/mentorship.js';
+import { pairId, decisionFor, chatParams, readFields, sendFields, listing, messageStatus } from '../src/lib/mentorship.js';
 import { rankMentors } from '../src/lib/matching.js';
 
 const pending = Object.freeze({
@@ -79,4 +79,15 @@ test('the production send path uses a server increment even if its local count i
   const result = sendFields({ ...pair, mentorUnread: 999 }, 'b', 'Hi', 'id', 1, transform);
   assert.equal(result.preview.mentorUnread, transform);
   assert.equal(result.preview.menteeUnread, undefined);
+});
+
+test('a local write cannot display Sent or Read before acknowledgement', () => {
+  const msg = { id: 'm', senderId: 'a', pending: true };
+  assert.equal(messageStatus(msg, 'a', 'm', 0), 'Sending…');
+  assert.equal(messageStatus(msg, 'a', 'm', 1), 'Sending…');
+  assert.equal(messageStatus(msg, 'b', 'm', 1), '');
+  const committed = { ...msg, pending: false };
+  assert.equal(messageStatus(committed, 'a', 'm', 1), 'Sent');
+  assert.equal(messageStatus(committed, 'a', 'm', 0), 'Read');
+  assert.equal(messageStatus(committed, 'a', 'newer', 0), '');
 });

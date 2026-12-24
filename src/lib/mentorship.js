@@ -37,6 +37,14 @@ export function sendFields(pair, uid, raw, id, now, unreadIncrement) {
   };
 }
 
+// A local snapshot appears before the server acknowledges the batch.
+export function messageStatus(message, uid, latestId, peerUnread) {
+  if (message.senderId !== uid) return '';
+  if (message.pending) return 'Sending…';
+  if (message.id !== latestId) return '';
+  return peerUnread === 0 ? 'Read' : 'Sent';
+}
+
 export function readFields(pair, uid, visibleId) {
   const field = side(pair, uid) + 'Unread';
   if (!visibleId || pair.lastMessageId !== visibleId || !pair[field]) return null;

@@ -27,7 +27,7 @@ export async function updateUser(uid, changes) {
 }
 
 export async function uploadAvatar(uid, uri) {
-  if (!storage) throw new Error('Photo uploads are disabled in the local demo.');
+  if (!storage) throw new Error('Photo uploads are currently disabled.');
   const blob = await (await fetch(uri)).blob();
   const avatar = ref(storage, `avatars/${uid}.jpg`);
   await uploadBytes(avatar, blob);

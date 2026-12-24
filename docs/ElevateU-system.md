@@ -2,6 +2,24 @@
 
 A mentee can discover a mentor before the mentor agrees to talk. Those are two different permissions. Start with that distinction and the rest of the design follows.
 
+## Run the app on this Mac
+
+Use the working copy on `feature/mentorship-chat`. Run `nvm use 22.11.0` in that folder. The app uses Expo SDK 53, so use a compatible Expo Go on the simulator.
+
+| Goal | Command | What to expect |
+| --- | --- | --- |
+| Explore without touching real data | `npm run demo:ios` | Starts the Auth and Firestore emulators and opens the iOS simulator. Use fictional accounts. Data is temporary. |
+| Connect to the live project after publishing rules | `npm run live -- --ios` | Uses the existing project settings in the ignored local environment file. Sign in with a real account. |
+| Run the Android version against the live project | `npm run live -- --android` | Uses the same Firebase project as iOS. |
+
+Stop the current server before switching targets. Plain `npm start` expects local emulators. Launching the app does not publish Firebase rules. On another Mac, supply `EXPO_PUBLIC_FIREBASE_PROJECT_ID`, `EXPO_PUBLIC_FIREBASE_APP_ID`, `EXPO_PUBLIC_FIREBASE_API_KEY` and `EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET` in `.env.local`. Expo embeds these client settings in the app. Never put service account credentials or AI provider secrets there.
+
+If the mentor list is empty, sign in as a mentor and save the profile to create a directory listing. Existing mentors should review the fields that other members will see first. A new mentor gets a listing during signup. The prototype uses fictional people and does not populate the database.
+
+### Review the design
+
+Open the [mentee search](https://www.figma.com/design/jslnrESl3t4yQNgOJSGV9i/ElevateU?node-id=2004-42), [mentor decision](https://www.figma.com/design/jslnrESl3t4yQNgOJSGV9i/ElevateU?node-id=2004-90) or [conversation list](https://www.figma.com/design/jslnrESl3t4yQNgOJSGV9i/ElevateU?node-id=2004-114) in Figma and press Present. These are separate examples. The prototype does not store decisions or exchange messages. Compare the Alia Khan request in each example with the pair record below.
+
 ## 1. Predict what will happen
 
 In the new project folder, run this offline example with Node 22.11 or later.
@@ -44,7 +62,7 @@ For now a decline closes that pair permanently. A future request-again feature s
 
 Imagine two sends reading zero unread messages. If each writes one, the final count would be one. Each send asks the server to add one to the current value in the same batch as its message. The final count is two. The offline model mimics that result by retrying against the latest count. Decisions and read receipts still need transactions because they depend on what was already there. A transaction callback can run more than once. Put actions such as navigation and notifications outside it.
 
-A receipt clears only the viewer's counter when the current latest message is visible in a focused, active chat. A stale receipt leaves the count untouched until the latest message is visible. The count can therefore temporarily include an earlier message. “Read” means the app displayed the latest message. “Sent” means Firestore committed it. Neither indicates whether the recipient understood it. There is no presence service or device-delivery acknowledgement.
+A receipt clears only the viewer's counter when the current latest message is visible in a focused, active chat. A stale receipt leaves the count untouched until the latest message is visible. The count can therefore temporarily include an earlier message. “Read” means the app displayed the latest message. “Sending…” means the message is still a local write. “Sent” means Firestore committed it. Neither indicates whether the recipient understood it. There is no presence service or device-delivery acknowledgement.
 
 ## 4. Separate matching from permission
 
@@ -58,7 +76,7 @@ For a future AI version, ask permission before processing the goal externally. U
 
 ## 5. Check the real rules safely
 
-The live default Firestore database is temporarily closed to all client reads and writes. The deployed policy is recorded in `firestore.lockdown.rules`. The proposed replacement is `firestore.rules`. They are separate files. Running the checks below does not deploy either one.
+The application policy is in `firestore.rules`. The emergency deny-all policy is in `firestore.lockdown.rules`. Check the starred release in the [Firebase console](https://console.firebase.google.com/project/elevateu-ff555/firestore/databases/-default-/security/rules) for the active policy. Running the checks below does not deploy either file.
 
 This Mac has Firebase CLI in the Node 22.11.0 installation. The first emulator run needs network access to fetch its binary and permission to open localhost ports. Use the project folder in each terminal. The installed dependencies are already in this copy.
 
@@ -86,12 +104,12 @@ Use test accounts only. Create a mentor and save skills, then create a mentee. R
 
 Development defaults to `demo-elevateu` on loopback, with Android emulator host mapping. Photos are disabled locally. Physical phones require separate networking setup. Release builds intentionally require explicit live Firebase configuration. The ignored older firebase.js is unused.
 
-## Before any production rollout
+## Before inviting users
 
-- Keep the temporary block until the emulator suite and two-account device checks pass. Review the proposed rules separately before publishing. Avoid a blanket Firebase deploy.
+- Verify the emulator suite after any rules change. Compare the deployed rules with the tested file, then test on a device with two consenting accounts. Avoid a blanket Firebase deploy.
 - Records from the publicly writable period need review. Confirm profile ownership and role, inspect the new collection names for unexpected pre-existing records, and have mentors review what they will list. Preserve a backup before any migration.
-- Legacy chats and requests remain untouched and inaccessible under the proposed policy. Reconcile duplicate rooms and confirm participant identities and consent before importing any history. No automated import has run.
-- Check Storage permissions and availability independently before enabling uploads. Firebase Authentication and privileged server access are separate from Firestore client rules.
+- Legacy chats and requests remain untouched and inaccessible under the application policy. Reconcile duplicate rooms and confirm participant identities and consent before importing any history. No automated import has run.
+- Check Storage permissions and availability independently before enabling uploads with `EXPO_PUBLIC_ENABLE_AVATARS=true`. Leave it unset while Storage is unavailable. Firebase Authentication and privileged server access are separate from Firestore client rules.
 
 ### Questions to try
 

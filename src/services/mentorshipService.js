@@ -56,7 +56,11 @@ export function watchMessages(id, count, next, fail) {
   // Inverted FlatList puts element zero at the bottom. Grow one continuous window
   // to avoid gaps when new messages arrive while older ones are visible.
   const q = query(collection(ref(id), 'messages'), orderBy('timestamp', 'desc'), limit(count + 1));
-  return onSnapshot(q, snap => next(snap.docs.slice(0, count).map(row), snap.size > count), fail);
+  return onSnapshot(q, { includeMetadataChanges: true }, snap => {
+    next(snap.docs.slice(0, count).map(doc => ({
+      ...row(doc), pending: doc.metadata.hasPendingWrites,
+    })), snap.size > count);
+  }, fail);
 }
 
 export async function sendMessage(pair, text) {

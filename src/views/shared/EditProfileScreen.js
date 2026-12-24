@@ -8,7 +8,7 @@ import {
   handleUploadAvatar,
   fetchProfile,
 } from '../../controllers/ProfileController';
-import { auth, local } from '../../services/firebaseClient';
+import { auth, storage } from '../../services/firebaseClient';
 import { validateEmail, validateRequired } from '../../lib/validators';
 
 const PRIMARY = '#1677C8';
@@ -54,7 +54,7 @@ export default function EditProfileScreen({ navigation }) {
   }, []);
 
   const pickImage = async () => {
-    if (local) return Alert.alert('Local demo', 'Photo uploads are disabled in the emulator.');
+    if (!storage) return;
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
@@ -132,9 +132,9 @@ export default function EditProfileScreen({ navigation }) {
             ) : (
               <View style={[styles.avatar, { backgroundColor: '#F7F4D7' }]} />
             )}
-            <TouchableOpacity style={styles.camBtn} onPress={pickImage}>
+            {!!storage && <TouchableOpacity accessibilityLabel="Change photo" style={styles.camBtn} onPress={pickImage}>
               <Ionicons name='camera' size={18} color='#fff' />
-            </TouchableOpacity>
+            </TouchableOpacity>}
           </View>
 
           {error ? <Text style={styles.error}>{error}</Text> : null}

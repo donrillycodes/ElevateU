@@ -20,7 +20,9 @@ if (!config.apiKey || !config.projectId || !config.appId) throw new Error('Missi
 const app = initializeApp(config, local ? 'demo' : 'live');
 export const auth = initializeAuth(app, { persistence: getReactNativePersistence(AsyncStorage) });
 export const db = getFirestore(app);
-export const storage = local ? null : getStorage(app);
+// Enabling Storage also requires a provisioned bucket and owner-scoped rules.
+export const storage = !local && process.env.EXPO_PUBLIC_ENABLE_AVATARS === 'true'
+  ? getStorage(app) : null;
 if (local) {
   const host = Platform.OS === 'android' ? '10.0.2.2' : '127.0.0.1';
   connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });

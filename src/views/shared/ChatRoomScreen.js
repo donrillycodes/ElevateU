@@ -5,7 +5,7 @@ import { useIsFocused } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { watchMessages, watchPair, markRead, sendMessage } from '../../services/mentorshipService';
 import { auth } from '../../services/firebaseClient';
-import { chatParams, side } from '../../lib/mentorship';
+import { chatParams, side, messageStatus } from '../../lib/mentorship';
 import MessageBubble from '../../components/MessageBubble';
 
 const PRIMARY = '#1A73E8';
@@ -104,7 +104,8 @@ export default function ChatRoomScreen({ navigation, route }) {
             </TouchableOpacity> : null}
             renderItem={({ item }) => {
               const mine = item.senderId === uid;
-              const receipt = mine && item.id === pair.lastMessageId ? (peerUnread === 0 ? ' · Read' : ' · Sent') : '';
+              const status = messageStatus(item, uid, pair.lastMessageId, peerUnread);
+              const receipt = status ? ' · ' + status : '';
               const time = item.timestamp?.toDate().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) || '';
               return <MessageBubble isMine={mine} message={{ ...item, timestamp: time + receipt }} />;
             }}
