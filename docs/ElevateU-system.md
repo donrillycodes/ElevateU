@@ -12,6 +12,12 @@ Use the working copy on `feature/mentorship-chat`. Run `nvm use 22.11.0` in that
 | Connect to the live project after publishing rules | `npm run live -- --ios` | Uses the existing project settings in the ignored local environment file. Sign in with a real account. |
 | Run the Android version against the live project | `npm run live -- --android` | Uses the same Firebase project as iOS. |
 
+### Why the iOS launch command matters
+
+Xcode 27 moved the simulator window into Device Hub. Expo SDK 53 still asks macOS for an app named Simulator. Use the npm commands above, including `npm start` for the interactive menu. Direct `npx expo start --ios` skips the adapter. If prompted, let Expo install the SDK 53 version of Expo Go on the selected virtual phone.
+
+On a Mac with Device Hub, `scripts/start-expo.cjs` adapts the SDK 53 CLI's application check and window activation only for the running process. Expo still boots the device, installs the correct Expo Go version and passes it Metro's URL. No files in Xcode or node_modules change. If no iPhone is available, check `xcrun simctl list devices available` and choose an iPhone in Xcode → Open Developer Tool → Device Hub. Remove the adapter and its CLI-specific tests when migrating to an Expo CLI with native Device Hub support.
+
 Stop the current server before switching targets. Plain `npm start` expects local emulators. Launching the app does not publish Firebase rules. On another Mac, supply `EXPO_PUBLIC_FIREBASE_PROJECT_ID`, `EXPO_PUBLIC_FIREBASE_APP_ID`, `EXPO_PUBLIC_FIREBASE_API_KEY` and `EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET` in `.env.local`. Expo embeds these client settings in the app. Never put service account credentials or AI provider secrets there.
 
 If the mentor list is empty, sign in as a mentor and save the profile to create a directory listing. Existing mentors should review the fields that other members will see first. A new mentor gets a listing during signup. The prototype uses fictional people and does not populate the database.
@@ -97,7 +103,7 @@ npm run emulators
 In another terminal, start Expo for a compatible iOS Simulator or Android emulator.
 
 ```sh
-npx expo start
+npm start
 ```
 
 Use test accounts only. Create a mentor and save skills, then create a mentee. Request mentorship, sign back in as the mentor, accept and exchange messages. Check that both users see one room, the preview updates, the unread badge clears when the newest message is visible and an unrelated account cannot see the conversation. Try declining a different request.
