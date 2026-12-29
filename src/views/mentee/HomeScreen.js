@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { SafeAreaView, View, Text, TextInput, TouchableOpacity, FlatList, StyleSheet, Alert, StatusBar, Platform, } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { collection, query, where, getDocs, onSnapshot, } from "firebase/firestore";
-import { db, auth } from "../../services/firebase";
-import { sendMentorRequest } from "../../controllers/MatchController";
+import { resetTo } from "../../services/navigationService";
+import { auth } from "../../services/firebaseClient";
+import { useDirectory } from "../../hooks/useMentorships";
+import { useMentorActions } from "../../hooks/useMentorActions";
+import { rankMentors } from "../../lib/matching";
 import MentorCard from "../../components/MentorCard";
 
 const PRIMARY = "#1A73E8";
@@ -23,94 +25,35 @@ const CATEGORIES = [
 ];
 
 export default function HomeScreen({ navigation }) {
-  const [mentors, setMentors] = useState([]);
+  const { rows, loading, error } = useDirectory();
+  const { actions, error: requestError } = useMentorActions(navigation);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCat, setActiveCat] = useState("all");
-  const [requestedMentors, setRequestedMentors] = useState({});
-  const [matchedMentors, setMatchedMentors] = useState({});
-
-  useEffect(() => {
-    const q = query(
-      collection(db, "requests"),
-      where("menteeId", "==", auth.currentUser.uid),
-      where("status", "==", "accepted")
-    );
-
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const map = {};
-      snapshot.forEach((doc) => {
-        const data = doc.data();
-        map[data.mentorId] = true;
-      });
-      setMatchedMentors(map);
-    });
-
-    return unsubscribe;
-  }, []);
-
-  // Fetch requested mentors
-  useEffect(() => {
-    const fetchMentors = async () => {
-      try {
-        let q = query(collection(db, "users"), where("role", "==", "mentor"));
-        if (activeCat !== "all") {
-          q = query(q, where("field", "==", activeCat));
-        }
-        const snapshot = await getDocs(q);
-        setMentors(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
-      } catch (err) {
-        console.warn("Error fetching mentors:", err);
-      }
-    };
-    fetchMentors();
-  }, [activeCat]);
+  const [matching, setMatching] = useState(false);
+  const mentors = rows.filter(m => activeCat === "all" || m.field === activeCat);
+  const term = searchQuery.trim().toLowerCase();
+  const filteredMentors = matching && term ? rankMentors(mentors, term)
+    : mentors.filter(m => [m.name, m.title, m.field, m.bio, ...m.skills]
+        .some(value => value?.toLowerCase().includes(term)));
 
   // Handle logout
   const handleLogout = async () => {
     try {
       await auth.signOut();
-      navigation.replace("Login");
+      resetTo("Login");
     } catch (err) {
       console.error("Logout error:", err);
       Alert.alert("Logout error", err?.message ?? "Failed to log out.");
     }
   };
 
-  // Filter mentors based on search query
-  const filteredMentors = mentors.filter(
-    (m) =>
-      (m.name || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (m.title || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (m.bio || "").toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
-  // Handle mentor request
-  const handleRequestMentor = async (mentorId, mentorName) => {
-    try {
-      await sendMentorRequest(
-        auth.currentUser.uid,
-        mentorId,
-        `Interested in mentorship with ${mentorName}!`,
-        new Date()
-      );
-      setRequestedMentors((prev) => ({ ...prev, [mentorId]: true }));
-      Alert.alert(
-        "Request Sent",
-        `Your request to ${mentorName} has been sent.`
-      );
-    } catch (err) {
-      console.warn("Request failed:", err);
-      Alert.alert("Error", "Failed to send mentorship request.");
-    }
-  };
-
-  const ListHeader = () => (
+  const listHeader = (
     <View>
       <View style={styles.searchWrap}>
         <Ionicons name="search-outline" size={18} color={MUTED} />
         <TextInput
           style={styles.searchInput}
-          placeholder="Search mentors, skills, or industries..."
+          placeholder={matching ? "e.g. Learn React Native and Firebase" : "Search mentors, skills, or industries"}
           placeholderTextColor="#9AA0A6"
           value={searchQuery}
           onChangeText={setSearchQuery}
@@ -154,43 +97,32 @@ export default function HomeScreen({ navigation }) {
         <View style={styles.promoIcon}>
           <Ionicons name="flash-outline" size={18} color="#fff" />
         </View>
-        <Text style={styles.promoTitle}>Match Instantly</Text>
+        <Text style={styles.promoTitle}>{matching ? "What do you want to learn?" : "Match by goal"}</Text>
         <Text style={styles.promoSub}>
-          Find a mentor tailored to your unique career goals with our AI-powered
-          matching.
+          {matching ? "Enter a goal above. Matches use listed skills, titles, fields and bios. Your goal stays on this device."
+            : "Describe a skill you want to learn and see why each mentor fits."}
         </Text>
         <TouchableOpacity
           style={styles.promoBtn}
-          onPress={() => navigation.navigate("SmartMatch")}
+          onPress={() => { setMatching(value => !value); setSearchQuery(""); setActiveCat("all"); }}
         >
-          <Text style={styles.promoBtnText}>Get Started Now</Text>
+          <Text style={styles.promoBtnText}>{matching ? "Return to search" : "Try goal matching"}</Text>
         </TouchableOpacity>
       </View>
 
-      <Text style={styles.sectionTitle}>Top Mentors</Text>
+      <Text style={styles.sectionTitle}>{matching && term ? "Suggested mentors" : "Mentors"}</Text>
     </View>
   );
 
   const renderMentor = ({ item }) => {
-    const isMatched = matchedMentors[item.id];
-    const isRequested = requestedMentors[item.id];
-
+    const action = actions(item);
     return (
-      <MentorCard
-        mentor={item}
-        isRequested={isRequested}
-        isMatched={isMatched}
-        onRequest={() => handleRequestMentor(item.id, item.name)}
-        onViewProfile={() =>
-          navigation.navigate("ProfileDetails", { userId: item.id })
-        }
-        onChat={() =>
-          navigation.navigate("ChatRoom", {
-            chatId: item.id, // or generate a unique chatId if needed
-            name: item.name,
-          })
-        }
-      />
+      <View>
+        {!!item.reason && <Text style={{ color: "#4C1D95", marginBottom: 6 }}>{item.reason}</Text>}
+        <MentorCard mentor={item} isRequested={action.disabled} requestLabel={action.label}
+          isMatched={action.accepted} onRequest={action.activate} onChat={action.activate}
+          onViewProfile={() => navigation.navigate("ProfileDetails", { userId: item.id })} />
+      </View>
     );
   };
 
@@ -212,17 +144,19 @@ export default function HomeScreen({ navigation }) {
         </TouchableOpacity>
       </View>
 
+      {!!requestError && <Text accessibilityRole="alert">{requestError}</Text>}
       <FlatList
+        keyboardShouldPersistTaps="handled"
         data={filteredMentors}
         keyExtractor={(i) => i.id}
-        ListHeaderComponent={ListHeader}
+        ListHeaderComponent={listHeader}
         renderItem={renderMentor}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 90, paddingHorizontal: 16 }}
         ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
         ListEmptyComponent={
           <Text style={{ textAlign: "center", marginTop: 20, color: MUTED }}>
-            No mentors found. Try a different category or search term.
+            {error || (loading ? "Loading…" : "No mentors found. Try another category or skill.")}
           </Text>
         }
       />

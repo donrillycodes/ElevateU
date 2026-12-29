@@ -3,10 +3,16 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "start": "expo start",
+    "start": "node scripts/start-expo.cjs",
+    "live": "EXPO_PUBLIC_FIREBASE_TARGET=live node scripts/start-expo.cjs --clear",
+    "demo:ios": "firebase emulators:exec --only auth,firestore --project demo-elevateu \"EXPO_PUBLIC_FIREBASE_TARGET=demo node scripts/start-expo.cjs --clear --ios\"",
     "android": "expo start --android",
-    "ios": "expo start --ios",
-    "web": "expo start --web"
+    "ios": "node scripts/start-expo.cjs --ios",
+    "web": "expo start --web",
+    "test": "node --test tests/*.test.mjs",
+    "emulators": "firebase emulators:start --only auth,firestore --project demo-elevateu",
+    "test:rules": "firebase emulators:exec --project demo-elevateu --only firestore \"node tests/firestore.emulator.mjs\"",
+    "lesson": "node tests/walkthrough.mjs"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "^1.24.0",

@@ -1,0 +1,109 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function owner(uid) { return signedIn() && request.auth.uid == uid; }
+    function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
+    function mentorPath(uid) { return /databases/$(database)/documents/mentorDirectoryV2/$(uid); }
+    function validName(name) { return name is string && name.size() > 0 && name.size() <= 100; }
+
+    // Contact details and demographics never need to be visible to the directory.
+    match /users/{uid} {
+      allow get: if owner(uid);
+      allow create: if owner(uid)
+        && request.resource.data.keys().hasOnly(['name','role','field','email'])
+        && request.resource.data.role in ['mentor','mentee']
+        && validName(request.resource.data.name)
+        && request.resource.data.email is string && request.resource.data.field is string;
+      allow update: if owner(uid) && validName(request.resource.data.name)
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['name','email','bio','skills','gender','title','avatarUrl']);
+    }
+
+    match /mentorDirectoryV2/{uid} {
+      function validListing(d) {
+        let profile = getAfter(userPath(uid)).data;
+        return profile.role == 'mentor'
+          && d.keys().hasOnly(['name','field','title','bio','skills','avatarUrl'])
+          && validName(d.name) && d.name == profile.name && d.field == profile.field
+          && d.field is string && d.field.size() <= 100
+          && d.title is string && d.title.size() <= 150
+          && d.bio is string && d.bio.size() <= 2000
+          && d.skills is list && d.skills.size() <= 40
+          && d.avatarUrl is string && d.avatarUrl.size() <= 2048;
+      }
+      allow read: if signedIn();
+      allow create, update: if owner(uid) && validListing(request.resource.data);
+      allow delete: if owner(uid);
+    }
+
+    function participant(d) {
+      return signedIn() && (d.mentorId == request.auth.uid || d.menteeId == request.auth.uid);
+    }
+    match /mentorshipsV2/{pair} {
+      function pending(d) {
+        return owner(d.menteeId) && d.mentorId != d.menteeId
+          && d.mentorId.matches('^[a-zA-Z0-9_-]+$') && d.menteeId.matches('^[a-zA-Z0-9_-]+$')
+          && pair == d.menteeId + ':' + d.mentorId
+          && d.keys().hasOnly(['menteeId','mentorId','menteeName','mentorName','message','status','requestedAt'])
+          && d.status == 'pending' && d.requestedAt == request.time
+          && d.message is string && d.message.size() <= 500
+          && get(userPath(d.menteeId)).data.role == 'mentee'
+          && get(userPath(d.mentorId)).data.role == 'mentor'
+          && validName(d.menteeName) && validName(d.mentorName)
+          && d.menteeName == get(userPath(d.menteeId)).data.name
+          && d.mentorName == get(mentorPath(d.mentorId)).data.name;
+      }
+      function decision(old, next) {
+        return owner(old.mentorId) && old.status == 'pending'
+          && next.status in ['accepted','declined'] && next.decidedAt == request.time
+          && next.diff(old).affectedKeys().hasOnly(['status','decidedAt']);
+      }
+      function validPreview(old, next) {
+        let id = next.lastMessageId;
+        let path = /databases/$(database)/documents/mentorshipsV2/$(pair)/messages/$(id);
+        let msg = getAfter(path).data;
+        let counter = owner(old.mentorId) ? 'menteeUnread' : 'mentorUnread';
+        return id is string && id.matches('^[a-zA-Z0-9]{20}$')
+          && !exists(path) && msg.senderId == request.auth.uid
+          && msg.text == next.lastMessage && msg.timestamp == request.time
+          && next.lastSenderId == request.auth.uid && next.lastTimestamp == request.time
+          && next[counter] == old.get(counter, 0) + 1
+          && next.diff(old).affectedKeys().hasOnly(
+             ['lastMessageId','lastMessage','lastTimestamp','lastSenderId',counter]);
+      }
+      function markRead(old, next) {
+        let counter = owner(old.mentorId) ? 'mentorUnread' : 'menteeUnread';
+        return old.get(counter, 0) > 0 && next[counter] == 0
+          && next.diff(old).affectedKeys().hasOnly([counter]);
+      }
+      allow read: if participant(resource.data);
+      allow create: if signedIn() && pending(request.resource.data);
+      allow update: if participant(resource.data) && (
+        decision(resource.data, request.resource.data)
+        || (resource.data.status == 'accepted' && (
+          markRead(resource.data, request.resource.data)
+          || validPreview(resource.data, request.resource.data)
+        ))
+      );
+
+      match /messages/{mid} {
+        function active() {
+          let parent = get(/databases/$(database)/documents/mentorshipsV2/$(pair)).data;
+          return participant(parent) && parent.status == 'accepted';
+        }
+        function matchesPreview(m) {
+          let parent = getAfter(/databases/$(database)/documents/mentorshipsV2/$(pair)).data;
+          return m.keys().hasOnly(['senderId','timestamp','text'])
+            && m.senderId == request.auth.uid && m.timestamp == request.time
+            && m.text is string && m.text.size() <= 2000 && m.text.matches('(?s).*\\S.*')
+            && parent.get('lastMessageId', '') == mid && parent.lastMessage == m.text
+            && parent.lastSenderId == m.senderId && parent.lastTimestamp == request.time;
+        }
+        allow read: if signedIn() && active();
+        allow create: if signedIn() && active() && matchesPreview(request.resource.data);
+      }
+    }
+    // Unmatched collections, including legacy requests and chats, stay closed.
+  }
+}

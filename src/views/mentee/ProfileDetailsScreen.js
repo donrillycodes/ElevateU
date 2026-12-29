@@ -1,82 +1,19 @@
-import React, { useEffect, useState } from 'react';
-import { SafeAreaView, View, Text, StyleSheet, TouchableOpacity, FlatList, Linking, Image, Alert, ActivityIndicator, StatusBar, Platform } from 'react-native';
+import React from 'react';
+import { SafeAreaView, View, Text, StyleSheet, TouchableOpacity, FlatList, Image, StatusBar, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { fetchProfile } from '../../controllers/ProfileController';
-import { initiateChat } from '../../controllers/ChatController';
-import { sendMentorRequest } from '../../controllers/MatchController';
-import { auth } from '../../services/firebase';
+import { useDirectory } from '../../hooks/useMentorships';
+import { useMentorActions } from '../../hooks/useMentorActions';
 
 export default function ProfileDetailsScreen({ navigation, route }) {
-  const { userId } = route.params;
-  const [profile, setProfile] = useState({
-    name: '',
-    title: '',
-    location: '',
-    about: '',
-    skills: [],
-    experience: [],
-    email: '',
-    linkedin: '',
-    avatarUrl: '',
-  });
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const data = await fetchProfile(userId);
-        setProfile({
-          ...data,
-          skills: Array.isArray(data.skills) ? data.skills : [],
-          experience: Array.isArray(data.experience) ? data.experience : [],
-        });
-      } catch (err) {
-        Alert.alert('Error', 'Failed to load profile.');
-      } finally {
-        setLoading(false);
-      }
-    };
-    load();
-  }, [userId]);
-
-  const openEmail = () => profile.email && Linking.openURL(`mailto:${profile.email}`);
-  const openLinkedIn = () => profile.linkedin && Linking.openURL(profile.linkedin);
-
-  const handleMessage = async () => {
-    if (!auth.currentUser) return;
-    try {
-      const chatId = await initiateChat(
-        auth.currentUser.uid,
-        userId,
-        `Hi ${profile.name}, let's connect!`
-      );
-      navigation.navigate('ChatRoom', { chatId, name: profile.name });
-    } catch (err) {
-      Alert.alert('Error', 'Failed to initiate chat.');
-    }
-  };
-
-  const handleConnect = async () => {
-    if (!auth.currentUser) return;
-    try {
-      await sendMentorRequest(
-        auth.currentUser.uid,
-        userId,
-        `Interested in connecting with ${profile.name}!`
-      );
-      Alert.alert('Request Sent', 'Mentor request has been sent.');
-    } catch (err) {
-      Alert.alert('Error', 'Failed to send mentor request.');
-    }
-  };
-
-  const sections = [
+  const { rows, error, loading } = useDirectory();
+  const { actions, error: requestError } = useMentorActions(navigation);
+  const profile = rows.find(m => m.id === route.params.userId);
+  const action = profile && actions(profile);
+  const sections = profile ? [
     { type: 'profileCard' },
-    { type: 'about', content: profile.about },
+    { type: 'about', content: profile.bio },
     { type: 'skills', content: profile.skills },
-    { type: 'experience', content: profile.experience },
-    { type: 'contact', content: { email: profile.email, linkedin: profile.linkedin } },
-  ];
+  ] : [];
 
   const renderItem = ({ item }) => {
     switch (item.type) {
@@ -89,17 +26,14 @@ export default function ProfileDetailsScreen({ navigation, route }) {
               <View style={[styles.avatar, { backgroundColor: '#F3D1E5' }]} />
             )}
             <Text style={styles.name}>{profile.name}</Text>
-            <Text style={styles.subtitle}>{profile.title}</Text>
-            <Text style={styles.location}>{profile.location}</Text>
+            <Text style={styles.subtitle}>{profile.title || 'Mentor'}</Text>
+            <Text style={styles.location}>{profile.field}</Text>
             <View style={styles.actionRow}>
-              <TouchableOpacity style={styles.primaryBtn} onPress={handleMessage}>
-                <Ionicons name='chatbubble-ellipses-outline' size={18} color='#fff' />
-                <Text style={styles.primaryBtnText}>Message</Text>
+              <TouchableOpacity style={[styles.primaryBtn, { opacity: action.disabled ? 0.55 : 1 }]}
+                disabled={action.disabled} onPress={action.activate}>
+                <Text style={styles.primaryBtnText}>{action.label}</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.outlineBtn} onPress={handleConnect}>
-                <Ionicons name='shield-checkmark-outline' size={18} color='#1A73E8' />
-                <Text style={styles.outlineBtnText}>Connect</Text>
-              </TouchableOpacity>
+              {!!requestError && <Text>{requestError}</Text>}
             </View>
           </View>
         );
@@ -123,55 +57,10 @@ export default function ProfileDetailsScreen({ navigation, route }) {
             </View>
           </View>
         ) : null;
-      case 'experience':
-        return Array.isArray(item.content) && item.content.length > 0 ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Experience</Text>
-            {item.content.map((exp, idx) => (
-              <View key={idx} style={{ marginBottom: 16 }}>
-                <Text style={styles.expRole}>{exp.role}</Text>
-                <Text style={styles.expMeta}>{exp.company} • {exp.timeline}</Text>
-                {Array.isArray(exp.bullets) ? (
-                  exp.bullets.map((b, i) => (
-                    <Text key={i} style={styles.body}>• {b}</Text>
-                  ))
-                ) : (
-                  <Text style={styles.body}>{exp.bullets}</Text>
-                )}
-              </View>
-            ))}
-          </View>
-        ) : null;
-      case 'contact':
-        return (item.content.email || item.content.linkedin) ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Contact Information</Text>
-            {item.content.email && (
-              <TouchableOpacity style={styles.contactRow} onPress={openEmail}>
-                <Ionicons name='mail-outline' size={18} color='#1F2937' />
-                <Text style={styles.contactText}>{item.content.email}</Text>
-              </TouchableOpacity>
-            )}
-            {item.content.linkedin && (
-              <TouchableOpacity style={styles.contactRow} onPress={openLinkedIn}>
-                <Ionicons name='logo-linkedin' size={18} color='#1F2937' />
-                <Text style={styles.contactText}>LinkedIn Profile</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        ) : null;
       default:
         return null;
     }
   };
-
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.safe}>
-        <ActivityIndicator size="large" color="#1A73E8" style={{ marginTop: 40 }} />
-      </SafeAreaView>
-    );
-  }
 
   return (
     <SafeAreaView
@@ -192,6 +81,7 @@ export default function ProfileDetailsScreen({ navigation, route }) {
 
       <FlatList
         data={sections}
+        ListEmptyComponent={<Text>{error || (loading ? 'Loading…' : 'Mentor unavailable.')}</Text>}
         renderItem={renderItem}
         keyExtractor={(_, index) => index.toString()}
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 96 }}

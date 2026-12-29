@@ -1,27 +1,39 @@
-import { doc, getDoc, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, runTransaction, writeBatch } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { db, storage } from './firebase';
+import { db, storage } from './firebaseClient';
+import { listing } from '../lib/mentorship';
 
-export const getUser = async (uid) => {
-  const userDoc = await getDoc(doc(db, 'users', uid));
-  return userDoc.exists() ? userDoc.data() : null;
-};
+export async function getUser(uid) {
+  return (await getDoc(doc(db, 'users', uid))).data() ?? null;
+}
 
-export const updateUser = async (uid, data) => {
-  await updateDoc(doc(db, 'users', uid), data);
-};
+export async function createProfile(uid, data) {
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'users', uid), data);
+  if (data.role === 'mentor') batch.set(doc(db, 'mentorDirectoryV2', uid), listing(data));
+  await batch.commit();
+}
 
-export const uploadAvatar = async (uid, uri) => {
-  const response = await fetch(uri);
-  const blob = await response.blob();
-  const avatarRef = ref(storage, `avatars/${uid}.jpg`);
-  await uploadBytes(avatarRef, blob);
-  const url = await getDownloadURL(avatarRef);
-  await updateUser(uid, { avatarUrl: url });
-  return url;
-};
+export async function updateUser(uid, changes) {
+  const profile = doc(db, 'users', uid);
+  await runTransaction(db, async tx => {
+    const old = (await tx.get(profile)).data();
+    if (!old) throw new Error('Profile missing.');
+    tx.update(profile, changes);
+    if (old.role === 'mentor') {
+      tx.set(doc(db, 'mentorDirectoryV2', uid), listing({ ...old, ...changes }));
+    }
+  });
+}
 
-export const checkRole = async (uid) => {
-  const user = await getUser(uid);
-  return user?.role || null;
-};
+export async function uploadAvatar(uid, uri) {
+  if (!storage) throw new Error('Photo uploads are currently disabled.');
+  const blob = await (await fetch(uri)).blob();
+  const avatar = ref(storage, `avatars/${uid}.jpg`);
+  await uploadBytes(avatar, blob);
+  const avatarUrl = await getDownloadURL(avatar);
+  await updateUser(uid, { avatarUrl });
+  return avatarUrl;
+}
+
+export const checkRole = async uid => (await getUser(uid))?.role ?? null;

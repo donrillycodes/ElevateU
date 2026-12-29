@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { SafeAreaView, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { SafeAreaView, View, Text, TouchableOpacity, StyleSheet, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import DropDownPicker from 'react-native-dropdown-picker';
+import { createProfile } from '../../services/userService';
+import { auth } from '../../services/firebaseClient';
 import { handleSignup } from '../../controllers/AuthController';
 import { validateRequired } from '../../lib/validators';
 
@@ -12,7 +14,9 @@ const TEXT_DARK = '#111827';
 const TEXT_MUTED = '#6B7280';
 
 export default function CompleteProfileScreen({ navigation, route }) {
-    const { name, email, password } = route.params;
+    const { email, password, resume } = route.params;
+    const [name, setName] = useState(route.params.name || '');
+    const [busy, setBusy] = useState(false);
     const [role, setRole] = useState('mentee');
     const [field, setField] = useState(null);
     const [error, setError] = useState('');
@@ -34,11 +38,18 @@ export default function CompleteProfileScreen({ navigation, route }) {
         }
 
         try {
-        await handleSignup(name, email, password, role, field);
-        navigation.navigate('Login');
+        if (busy) return;
+        if (!name.trim() || name.trim().length > 100) throw new Error('Enter a name up to 100 characters.');
+        setBusy(true);
+        if (resume) {
+          await createProfile(auth.currentUser.uid, { name: name.trim(), email, role, field });
+        } else {
+          await handleSignup(name.trim(), email, password, role, field);
+        }
+        navigation.reset({ index: 0, routes: [{ name: 'Redirector' }] });
         } catch (err) {
         setError(err.message || 'Failed to complete profile.');
-        }
+        } finally { setBusy(false); }
     };
 
     return (
@@ -54,6 +65,8 @@ export default function CompleteProfileScreen({ navigation, route }) {
 
             <Text style={styles.title}>Complete Your Profile</Text>
 
+            {resume && <TextInput placeholder="Your name" maxLength={100} value={name} onChangeText={setName} />}
+            {role === 'mentor' && <Text>Signed-in members can see your name, field, title, skills, bio and profile photo.</Text>}
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
             <Text style={[styles.label, { marginTop: 14 }]}>Select Your Role</Text>
@@ -97,7 +110,7 @@ export default function CompleteProfileScreen({ navigation, route }) {
                 <TouchableOpacity
                 style={[styles.primaryBtn, { opacity: field ? 1 : 0.6 }]}
                 onPress={handleSubmit}
-                disabled={!field}
+                disabled={!field || busy}
                 >
                 <Text style={styles.primaryBtnText}>Complete Sign-Up</Text>
                 </TouchableOpacity>

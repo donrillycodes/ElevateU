@@ -38,3 +38,6 @@ yarn-error.*
 
 # Firebase config
 src/services/firebase.js
+# Local emulator state
+.firebase/
+*-debug.log

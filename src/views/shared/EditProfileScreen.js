@@ -8,7 +8,7 @@ import {
   handleUploadAvatar,
   fetchProfile,
 } from '../../controllers/ProfileController';
-import { auth } from '../../services/firebase';
+import { auth, storage } from '../../services/firebaseClient';
 import { validateEmail, validateRequired } from '../../lib/validators';
 
 const PRIMARY = '#1677C8';
@@ -19,6 +19,7 @@ const MUTED = '#6B7280';
 export default function EditProfileScreen({ navigation }) {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+  const [isMentor, setIsMentor] = useState(false);
   const [email, setEmail] = useState('');
   const [bio, setBio] = useState('');
   const [skills, setSkills] = useState('');
@@ -34,6 +35,7 @@ export default function EditProfileScreen({ navigation }) {
       try {
         if (!auth.currentUser) return;
         const data = await fetchProfile(auth.currentUser.uid);
+        setIsMentor(data.role === 'mentor');
         setFirstName(data.name?.split(' ')[0] || '');
         setLastName(data.name?.split(' ').slice(1).join(' ') || '');
         setEmail(data.email || '');
@@ -52,6 +54,7 @@ export default function EditProfileScreen({ navigation }) {
   }, []);
 
   const pickImage = async () => {
+    if (!storage) return;
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
@@ -129,16 +132,20 @@ export default function EditProfileScreen({ navigation }) {
             ) : (
               <View style={[styles.avatar, { backgroundColor: '#F7F4D7' }]} />
             )}
-            <TouchableOpacity style={styles.camBtn} onPress={pickImage}>
+            {!!storage && <TouchableOpacity accessibilityLabel="Change photo" style={styles.camBtn} onPress={pickImage}>
               <Ionicons name='camera' size={18} color='#fff' />
-            </TouchableOpacity>
+            </TouchableOpacity>}
           </View>
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
+          {isMentor && <Text style={{ marginBottom: 8, color: TEXT }}>
+            Saving lists your name, title, field, photo, bio and skills for signed-in members.
+          </Text>}
           <Text style={styles.label}>Title</Text>
           <TextInput
             style={styles.input}
+            maxLength={150}
             value={title}
             onChangeText={setTitle}
             placeholder="e.g. Certified Career Coach"
@@ -173,6 +180,7 @@ export default function EditProfileScreen({ navigation }) {
           <Text style={styles.label}>Bio</Text>
           <TextInput
             style={[styles.input, styles.textarea]}
+            maxLength={2000}
             value={bio}
             onChangeText={setBio}
             multiline

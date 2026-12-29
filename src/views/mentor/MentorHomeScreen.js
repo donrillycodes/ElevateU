@@ -1,10 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { SafeAreaView, View, Text, StyleSheet, TouchableOpacity, FlatList, Alert, Image, StatusBar, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { subscribeToRequests, acceptRequest, declineRequest } from '../../controllers/MatchController';
-import { auth } from '../../services/firebase';
+import { signOut } from 'firebase/auth';
+import { decide } from '../../services/mentorshipService';
+import { useMentorships } from '../../hooks/useMentorships';
+import { chatParams } from '../../lib/mentorship';
+import { resetTo } from '../../services/navigationService';
+import { auth } from '../../services/firebaseClient';
 
 const PRIMARY = '#1A73E8';
 const BORDER = '#C7D7E5';
@@ -13,107 +16,31 @@ const MUTED = '#6B7280';
 
 export default function MentorHomeScreen() {
     const navigation = useNavigation();
-    const [requests, setRequests] = useState([]);
-    const [statusMap, setStatusMap] = useState({}); // id -> 'processing' | 'accepted' | 'declined'
-    const [ready, setReady] = useState(false);      // auth ready flag
-
-    useEffect(() => {
-        let stopAuth = null;
-        let stopRequests = null;
-
-        stopAuth = onAuthStateChanged(auth, (u) => {
-            setReady(true);
-
-            if (stopRequests) {
-                stopRequests();
-                stopRequests = null;
-            }
-
-            if (!u) {
-                setRequests([]);
-                navigation.replace('Login'); // ✅ Navigate to login when signed out
-                return;
-            }
-
-            stopRequests = subscribeToRequests(u.uid, setRequests);
-        });
-
-
-        return () => {
-        if (stopAuth) stopAuth();
-        if (stopRequests) stopRequests();
-        };
-    }, []);
+    const { rows, loading, error } = useMentorships('mentor');
+    const requests = rows.filter(p => p.status === 'pending')
+        .sort((a, b) => b.requestedAt.toMillis() - a.requestedAt.toMillis());
+    const [statusMap, setStatusMap] = useState({});
 
     const handleLogout = async () => {
         try {
-        await signOut(auth);
-        // Your root navigator should switch to Auth/Login automatically
+            await signOut(auth);
+            resetTo('Login');
         } catch (err) {
-        console.error('Logout error:', err);
-        Alert.alert('Logout error', err?.message ?? 'Failed to log out.');
+            Alert.alert('Logout error', err.message);
         }
     };
 
-    // Accept using the whole item so we can pass name/avatar to chat
-    const handleAccept = async (req) => {
-        const { id, menteeId, menteeName, menteeAvatarUrl } = req || {};
+    const respond = async (id, status) => {
+        setStatusMap(prev => ({ ...prev, [id]: 'processing' }));
         try {
-        const mentorId = auth.currentUser?.uid;
-        if (!mentorId) return Alert.alert('Error', 'User not authenticated.');
-        if (!menteeId) return Alert.alert('Error', 'Missing mentee id on this request.');
-
-        setStatusMap((prev) => ({ ...prev, [id]: 'processing' }));
-
-        // Build participantsMeta so ChatList can render instantly
-        const participantsMeta = {
-            [mentorId]: {
-            displayName: auth.currentUser?.displayName || 'You',
-            avatarUrl: auth.currentUser?.photoURL || '', // use your stored avatar if different
-            },
-            [menteeId]: {
-            displayName: menteeName || 'Mentee',
-            avatarUrl: menteeAvatarUrl || '',
-            },
-        };
-
-        // acceptRequest now creates/reuses the chat and returns chatId
-        const chatId = await acceptRequest(id, mentorId, menteeId, participantsMeta);
-
-        setStatusMap((prev) => ({ ...prev, [id]: 'accepted' }));
-
-        Alert.alert(
-            'Approved',
-            'Request approved. You can start chatting now.',
-            [
-            { text: 'Go to chat', onPress: () => navigation.navigate('ChatRoom', { chatId, peerId: menteeId }) },
-            { text: 'OK' },
-            ]
-        );
+            const pair = await decide(id, status);
+            if (status === 'accepted' && auth.currentUser) {
+                navigation.navigate('ChatRoom', chatParams(pair, auth.currentUser.uid));
+            }
         } catch (err) {
-        console.error('Accept error:', err);
-        Alert.alert('Error', err?.message ?? 'Failed to accept request.');
-        setStatusMap((prev) => {
-            const copy = { ...prev };
-            delete copy[req?.id];
-            return copy;
-        });
-        }
-    };
-
-    const handleDecline = async (id) => {
-        try {
-        setStatusMap((prev) => ({ ...prev, [id]: 'processing' }));
-        await declineRequest(id);
-        setStatusMap((prev) => ({ ...prev, [id]: 'declined' }));
-        } catch (err) {
-        console.error('Decline error:', err);
-        Alert.alert('Error', err?.message ?? 'Failed to decline request.');
-        setStatusMap((prev) => {
-            const copy = { ...prev };
-            delete copy[id];
-            return copy;
-        });
+            Alert.alert('Could not update request', err.message);
+        } finally {
+            setStatusMap(prev => ({ ...prev, [id]: null }));
         }
     };
 
@@ -137,8 +64,8 @@ export default function MentorHomeScreen() {
                 <View style={{ flex: 1 }}>
                 <Text style={styles.name}>{displayName || 'Loading…'}</Text>
                 <Text style={styles.when}>
-                    {item.timestamp?.toDate
-                    ? item.timestamp.toDate().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                    {item.requestedAt?.toDate
+                    ? item.requestedAt.toDate().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                     : 'Recent'}
                 </Text>
                 </View>
@@ -146,16 +73,11 @@ export default function MentorHomeScreen() {
 
             <Text style={styles.msg}>{item.message || 'No message provided.'}</Text>
 
-            {status === 'accepted' ? (
-                <Text style={styles.statusAccepted}>✅ Accepted</Text>
-            ) : status === 'declined' ? (
-                <Text style={styles.statusDeclined}>❌ Declined</Text>
-            ) : (
                 <View style={styles.actionRow}>
                 <TouchableOpacity
                     style={[styles.acceptBtn, isProcessing && styles.btnDisabled]}
                     disabled={isProcessing}
-                    onPress={() => handleAccept(item)}
+                    onPress={() => respond(item.id, 'accepted')}
                 >
                     <Text style={styles.acceptText}>
                     {isProcessing ? 'Please wait…' : 'Accept Request'}
@@ -164,14 +86,13 @@ export default function MentorHomeScreen() {
                 <TouchableOpacity
                     style={[styles.declineBtn, isProcessing && styles.btnDisabled]}
                     disabled={isProcessing}
-                    onPress={() => handleDecline(item.id)}
+                    onPress={() => respond(item.id, 'declined')}
                 >
                     <Text style={styles.declineText}>
                     {isProcessing ? 'Please wait…' : 'Decline'}
                     </Text>
                 </TouchableOpacity>
                 </View>
-            )}
             </View>
         </View>
         );
@@ -204,7 +125,7 @@ export default function MentorHomeScreen() {
             ListEmptyComponent={
             <View style={{ padding: 24, alignItems: 'center' }}>
                 <Text style={{ color: MUTED }}>
-                {ready ? 'No mentee requests yet.' : 'Loading…'}
+                {error || (loading ? 'Loading…' : 'No mentee requests yet.')}
                 </Text>
             </View>
             }

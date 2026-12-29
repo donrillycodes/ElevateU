@@ -7,7 +7,7 @@ import UserProfileScreen from '../views/shared/UserProfileScreen';
 
 const Tab = createBottomTabNavigator();
 
-export default function MenteeTabs() {
+export default function MentorTabs() {
     return (
         <Tab.Navigator screenOptions={{
             tabBarActiveTintColor: '#1A73E8',
@@ -17,7 +17,7 @@ export default function MenteeTabs() {
             }}
         >
             <Tab.Screen name="Home" component={MentorHomeScreen} options={{ tabBarIcon: ({ color }) => <Ionicons name="home-outline" size={22} color={color} /> }} />
-            <Tab.Screen name="Chats" component={ChatListScreen} options={{ tabBarIcon: ({ color }) => <Ionicons name="chatbubbles-outline" size={22} color={color} /> }} />
+            <Tab.Screen name="Chats" component={ChatListScreen} initialParams={{ role: 'mentor' }} options={{ tabBarIcon: ({ color }) => <Ionicons name="chatbubbles-outline" size={22} color={color} /> }} />
             <Tab.Screen name="Profile" component={UserProfileScreen} options={{ tabBarIcon: ({ color }) => <Ionicons name="person-circle-outline" size={22} color={color} /> }} />
         </Tab.Navigator>
     );

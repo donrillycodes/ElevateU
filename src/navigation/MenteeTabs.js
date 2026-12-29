@@ -17,7 +17,7 @@ export default function MenteeTabs() {
             }}
         >
             <Tab.Screen name="Home" component={HomeScreen} options={{ tabBarIcon: ({ color }) => <Ionicons name="home-outline" size={22} color={color} /> }} />
-            <Tab.Screen name="Chats" component={ChatListScreen} options={{ tabBarIcon: ({ color }) => <Ionicons name="chatbubbles-outline" size={22} color={color} /> }} />
+            <Tab.Screen name="Chats" component={ChatListScreen} initialParams={{ role: 'mentee' }} options={{ tabBarIcon: ({ color }) => <Ionicons name="chatbubbles-outline" size={22} color={color} /> }} />
             <Tab.Screen name="Profile" component={UserProfileScreen} options={{ tabBarIcon: ({ color }) => <Ionicons name="person-circle-outline" size={22} color={color} /> }} />
         </Tab.Navigator>
     );

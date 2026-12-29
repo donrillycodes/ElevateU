@@ -1,10 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
-import { ActivityIndicator, View } from 'react-native';
-
-import { auth } from '../services/firebase';
-import { checkRole } from '../services/userService';
 import { navigationRef } from '../services/navigationService';
 
 // Screens
@@ -22,37 +18,6 @@ import Redirector from '../views/auth/Redirector';
 const Stack = createStackNavigator();
 
 export default function AppNavigator() {
-    const [user, setUser] = useState(null);
-    const [role, setRole] = useState(null);
-    const [loading, setLoading] = useState(true);
-
-    useEffect(() => {
-        const unsubscribe = auth.onAuthStateChanged(async (u) => {
-        if (u) {
-            setUser(u);
-            try {
-            const r = await checkRole(u.uid);
-            setRole(r);
-            } catch (err) {
-            console.error('Error checking role:', err);
-            }
-        } else {
-            setUser(null);
-            setRole(null);
-        }
-        setLoading(false);
-        });
-        return unsubscribe;
-    }, []);
-
-    if (loading) {
-        return (
-        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-            <ActivityIndicator size="large" color="#1A73E8" />
-        </View>
-        );
-    }
-
     return (
         <NavigationContainer ref={navigationRef}>
             <Stack.Navigator screenOptions={{ headerShown: false }}>
@@ -64,7 +29,7 @@ export default function AppNavigator() {
 
                 {/* Shared Screens */}
                 <Stack.Screen name="EditProfile" component={EditProfileScreen} />
-                <Stack.Screen name="ChatRoom" component={ChatRoomScreen} />
+                <Stack.Screen name="ChatRoom" component={ChatRoomScreen} getId={({ params }) => params?.chatId} />
 
                 {/* Role-Based Tabs */}
                 <Stack.Screen name="MenteeTabs" component={MenteeTabs} />
